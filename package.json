@@ -1,7 +1,7 @@
 {
-  "name": "personal-search",
+  "name": "my-search",
   "version": "1.0.0",
-  "description": "个人集成搜索工具：一次搜索同时检索本机文件（Everything / es.exe）与 OneNote 笔记（COM FindPages）。",
+  "description": "个人集成搜索工具：一次搜索同时检索本机文件（Everything / es.exe）、OneNote 笔记（COM FindPages）与本地项目速查。",
   "main": "dist-electron/main.js",
   "author": "Kou",
   "license": "MIT",
@@ -17,8 +17,8 @@
     "dist": "vite build && electron-builder --win"
   },
   "build": {
-    "appId": "com.volcanochen.personal-search",
-    "productName": "PersonalSearch",
+    "appId": "com.volcanochen.my-search",
+    "productName": "MySearch",
     "directories": {
       "output": "release"
     },
@@ -31,6 +31,10 @@
       {
         "from": "electron/onenote-search.ps1",
         "to": "onenote-search.ps1"
+      },
+      {
+        "from": "electron/onenote-navigate.ps1",
+        "to": "onenote-navigate.ps1"
       }
     ],
     "win": {

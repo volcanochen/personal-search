@@ -41,6 +41,78 @@ try {
     }
 
     Write-Output ([string]$xml)
+
+    # ------------------------------------------------------------------
+    # 内容摘抄：FindPages 可能因正文命中而返回页面（标题不含关键词）。
+    # 对命中的页面逐个 GetPageContent，提取正文文本中关键词附近的摘抄，
+    # 以 "__ONENOTE_EXCERPTS__" 标记 + JSON（pageId -> 摘抄）追加输出。
+    # 摘抄属于增强功能，任何失败都静默跳过，不影响搜索结果本身。
+    # ------------------------------------------------------------------
+    try {
+        $pageMatches = [regex]::Matches([string]$xml, '<one:Page\s[^>]*?ID="([^"]+)"')
+        $excerpts = @{}
+        $maxPages = 15
+        $count = [Math]::Min($pageMatches.Count, $maxPages)
+        $words = @($Keyword -split '\s+' | Where-Object { $_ })
+
+        for ($i = 0; $i -lt $count; $i++) {
+            $pageId = $pageMatches[$i].Groups[1].Value
+            try {
+                # GetPageContent 的 out 参数取值方式与 FindPages 相同：先试返回值方式，再试 [ref]
+                $content = ''
+                try {
+                    $content = [string]$onenote.GetPageContent($pageId)
+                } catch {
+                    $content = ''
+                    try {
+                        $null = $onenote.GetPageContent($pageId, [ref]$content)
+                    } catch {
+                        $content = ''
+                    }
+                }
+                if (-not $content) { continue }
+
+                # 提取 <one:T> 文本节点：去掉 CDATA 包裹与内嵌 HTML 标签，再反转义 HTML 实体
+                $textParts = [regex]::Matches($content, '<one:T[^>]*>(.*?)</one:T>', 'Singleline') |
+                    ForEach-Object { $_.Groups[1].Value }
+                $raw = $textParts -join ' '
+                $raw = $raw -replace '<!\[CDATA\[', ' ' -replace '\]\]>', ' '
+                $raw = $raw -replace '<[^>]+>', ' '
+                $raw = [System.Net.WebUtility]::HtmlDecode($raw)
+                $text = ($raw -replace '\s+', ' ').Trim()
+                if (-not $text) { continue }
+
+                # 定位关键词：先整串，再逐词（与 OneNote 的分词命中行为兼容）
+                $idx = -1
+                foreach ($w in (@($Keyword) + $words)) {
+                    if (-not $w) { continue }
+                    $idx = $text.IndexOf($w, [System.StringComparison]::OrdinalIgnoreCase)
+                    if ($idx -ge 0) { break }
+                }
+                if ($idx -lt 0) { continue }
+
+                # 关键词前后各取约 60 字符，共约 160 字符
+                $start = [Math]::Max(0, $idx - 60)
+                $len = [Math]::Min(160, $text.Length - $start)
+                $excerpt = ''
+                if ($start -gt 0) { $excerpt += '…' }
+                $excerpt += $text.Substring($start, $len)
+                if ($start + $len -lt $text.Length) { $excerpt += '…' }
+                $excerpts[$pageId] = $excerpt
+            } catch {
+                continue
+            }
+        }
+
+        Write-Output "__ONENOTE_EXCERPTS__"
+        if ($excerpts.Count -gt 0) {
+            Write-Output ($excerpts | ConvertTo-Json -Compress)
+        } else {
+            Write-Output "{}"
+        }
+    } catch {
+        # 摘抄失败不影响搜索结果
+    }
 } catch {
     Write-Output ("__ONENOTE_ERROR__" + $_.Exception.Message)
 }

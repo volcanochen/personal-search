@@ -27,7 +27,7 @@ export default function SearchBar({ onSearch, loading }) {
       <TextField
         fullWidth
         variant="outlined"
-        placeholder="输入关键词，同时搜索本机文件与 OneNote 笔记..."
+        placeholder="输入关键词，同时搜索本机文件、OneNote 笔记与本地项目..."
         value={value}
         disabled={loading}
         onChange={(e) => setValue(e.target.value)}
